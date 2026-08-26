@@ -1,6 +1,9 @@
 package main
 
 import (
+	"bytes"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -58,5 +61,42 @@ func TestPopPendingPriorityAndFIFO(t *testing.T) {
 	want := []string{"high-early", "high-late", "low"}
 	if strings.Join(order, ",") != strings.Join(want, ",") {
 		t.Fatalf("order=%v, want %v", order, want)
+	}
+}
+
+func TestStatsThroughput(t *testing.T) {
+	base := time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC)
+	store := &Store{Jobs: []Job{
+		{ID: "pending", Status: "pending"},
+		{ID: "done", Status: "done"},
+	}}
+	store.RecordRun(base, base.Add(2*time.Second), 4)
+	store.RecordRun(base.Add(3*time.Second), base.Add(5*time.Second), 6)
+	stats := store.Stats()
+	if stats.Pending != 1 || stats.Done != 1 {
+		t.Fatalf("counts pending=%d done=%d", stats.Pending, stats.Done)
+	}
+	if stats.Throughput != 2.5 {
+		t.Fatalf("throughput=%v, want 2.5", stats.Throughput)
+	}
+}
+
+func TestRunAddAcceptsFlagAfterFile(t *testing.T) {
+	dir := t.TempDir()
+	casePath := filepath.Join(dir, "cases.ini")
+	storePath := filepath.Join(dir, "queue.json")
+	if err := os.WriteFile(casePath, []byte("block-height=node-a\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var out, errOut bytes.Buffer
+	if err := run([]string{"add", casePath, "--prio", "5", "--store", storePath}, &out, &errOut); err != nil {
+		t.Fatalf("run add: %v (%s)", err, errOut.String())
+	}
+	store, err := LoadStore(storePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(store.Jobs) != 1 || store.Jobs[0].Priority != 5 {
+		t.Fatalf("unexpected jobs: %#v", store.Jobs)
 	}
 }
