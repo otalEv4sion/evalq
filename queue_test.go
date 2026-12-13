@@ -81,6 +81,14 @@ func TestStatsThroughput(t *testing.T) {
 	}
 }
 
+func TestStatsEmpty(t *testing.T) {
+	store := &Store{}
+	stats := store.Stats()
+	if stats.Pending != 0 || stats.Done != 0 || stats.Throughput != 0 {
+		t.Fatalf("unexpected empty stats: %#v", stats)
+	}
+}
+
 func TestRunAddAcceptsFlagAfterFile(t *testing.T) {
 	dir := t.TempDir()
 	casePath := filepath.Join(dir, "cases.ini")
